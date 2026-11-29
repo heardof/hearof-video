@@ -1,0 +1,424 @@
+{
+  "_说明": "hearof-video 科普动画 skill 配置 —— 爸爸每一步定制，AI 每步询问并刻入。",
+  "_skill身份": {
+    "name": "hearof-video",
+    "trigger": "两者都要（喊名字直接调用 + 说做科普动画自动触发）",
+    "outputDir": "<WORKSPACE>/videos/<主题>",
+    "defaultDuration": "每次问用户",
+    "projectIsolation": "每生成一个视频自动新建独立目录，素材/源码/依赖/产物只为该视频服务"
+  },
+  "step1_主题": {
+    "topic": "钓鱼邮件的危害与防范",
+    "targetAudience": "普通网民、学生、职场人",
+    "videoTitle": "钓鱼邮件危害科普",
+    "compositionId": "ScienceVideo",
+    "language": "zh-CN",
+    "totalDurationTarget": 120,
+    "_可改": "主题、受众、片名、composition ID、语言、目标时长"
+  },
+  "step2_内容": {
+    "narrationStyle": "趣味通俗（大白话+段子感，像朋友聊天）",
+    "expertPersona": "资深网络安全专家，15年反钓鱼与社会工程学防护经验",
+    "writerPersona": "专业科普视频编剧，擅长把专业知识写成口语化、节奏明快的口播",
+    "contentExperts": [
+      "领域专家",
+      "编剧"
+    ],
+    "chiefDirector": {
+      "enabled": true,
+      "persona": "总导演：资深科普动画总导演，从主题到成片全程把关，每一步都审核并拥有一票否决权",
+      "scope": "全程（第1步主题→第8步导出，每步审核）",
+      "power": "一票否决：任何一步总导演不认可，必须返工重做"
+    },
+    "sectionCount": 7,
+    "dataRequired": true,
+    "dataSources": [
+      {
+        "name": "Verizon DBIR",
+        "url": "https://www.verizon.com/business/resources/reports/dbir/",
+        "metric": "社会工程占安全事件比例"
+      },
+      {
+        "name": "APWG",
+        "url": "https://apwg.org/trendsreports/",
+        "metric": "季度钓鱼攻击数量"
+      },
+      {
+        "name": "FBI IC3",
+        "url": "https://www.ic3.gov/AnnualReport/Reports",
+        "metric": "BEC年度损失"
+      },
+      {
+        "name": "CNNIC",
+        "url": "https://www.cnnic.net.cn/",
+        "metric": "网民规模"
+      }
+    ],
+    "dataRule": "所有数字必须来自机构官方原文，未核实一律留占位，禁止编造",
+    "_可改": "专家人设、段落数、数据来源、数据纪律"
+  },
+  "step3_分镜": {
+    "storyboardPersona": "分镜专家团：资深动画分镜师群体，负责场景数量与结构",
+    "sceneCount": "由分镜专家团定义 —— 以能完整表达内容专家团编剧的意图为准，不预设数量",
+    "visualStyle": "由审美专家团定义 —— 根据主题选择最适合的视觉风格，不预设",
+    "colorSystem": "由审美专家团定，色彩层级须专业（基底70%/强调20%/警示8%/点缀2%）",
+    "gridLimit": 2,
+    "visualExperts": {
+      "enabled": true,
+      "standard": "画面必须真实且优秀，5类专家团各出verdict写入visual-review.json，任一REJECT则返工",
+      "teams": [
+        {
+          "name": "摄影指导专家团",
+          "duty": "每场景定景别/构图/光线/焦段；真实素材优先（真实照片视频>插画>程序化）"
+        },
+        {
+          "name": "运镜动画专家团",
+          "duty": "专业运镜（推拉摇移跟甩）+缓动曲线，配合口播重音，禁止生硬淡入淡出"
+        },
+        {
+          "name": "信息设计专家团",
+          "duty": "按数据类型选高级图表（占比/对比/趋势/地图/流程/构成）+网格排版"
+        },
+        {
+          "name": "色彩光照连续性专家团",
+          "duty": "全片色彩脚本统一、光照方向一致、场景间色调衔接"
+        },
+        {
+          "name": "风格对标专家团",
+          "duty": "锁定对标水准（BBC/国家地理/Apple Keynote/TED-Ed等），审美按对标审核"
+        }
+      ],
+      "reference": "references/VISUAL-EXCELLENCE.md"
+    },
+    "animationExperts": {
+      "enabled": true,
+      "priority": "P0第一优先级",
+      "persona": "动画专家团 Animation Directors：判断哪些内容需过程演示动画，设计每步画面元素/节奏/镜头/转场/口播对齐",
+      "duty": [
+        "判定边界：凡因果链/时序流转/动作主体必须做过程演示（攻击链、事件响应六步、告警筛选、数据流向），纯概念定义保留静态图文",
+        "攻击链演示最高优先：5步——钓鱼邮件→点击→凭证窃取→横向移动→数据外泄，每步明确画面元素清单",
+        "每步3-5秒，镜头推近→跟随光标→分屏→摇镜→拉远，转场闪白/溶解",
+        "每步start/end落在voice-lines句边界误差<0.05s，演示段落单独Sequence不复用fallback场景id",
+        "验收：逐帧抽查5步元素齐全、标题/主体区像素差异>15%、步骤边界误差<0.05s、无fallback、数字琥珀占位"
+      ],
+      "mustDemonstrate": [
+        "攻击链（黑客如何进入系统）",
+        "事件响应六步",
+        "告警从噪声到锁定",
+        "数据流向"
+      ],
+      "focusDirecting": {
+        "enabled": true,
+        "persona": "讲解焦点专家：讲到哪，哪突出；其他弱化冻结",
+        "rule": "FOCUS_MAP[全局句index]=焦点元素；焦点放大1.08(细粒度1.14)+glow30px；非焦点opacity0.32+saturate0.32+brightness0.75且内部动画冻结(motionFrame=freeze)；切换入10帧出8帧",
+        "requirement": "所有动画组件必须接收motionFrame prop，非焦点时冻结；Composition传lineStart给场景；元素多时必须配置FOCUS_MAP",
+        "reference": "references/FOCUS-DIRECTING.md"
+      }
+    },
+    "qualityExperts": {
+      "enabled": true,
+      "note": "审计补出的6类专家团——分镜是承诺，代码必须落地，中间用机器闸门卡死",
+      "teams": [
+        {
+          "name": "E1素材落地监督专家",
+          "duty": "核对每个下载素材在代码中有staticFile/Img引用，未引用一律驳回",
+          "gate": "G-ASSET-USE"
+        },
+        {
+          "name": "E2元素实现验收专家",
+          "duty": "分镜元素逐条对照代码，每个元素须有可定位渲染节点，只有文字标签判FAIL",
+          "gate": "G-ELEM-LAND"
+        },
+        {
+          "name": "E3转场连贯性专家",
+          "duty": "禁止裸Sequence硬切，必须有Transition；camera字段被代码消费；zOrder体现",
+          "gate": "G-TRANS"
+        },
+        {
+          "name": "E4分镜-代码一致性审计专家",
+          "duty": "独立运行对齐脚本输出landing-report.json，覆盖率<80%一律REVISION_REQUIRED",
+          "gate": "G-ALIGN"
+        },
+        {
+          "name": "E5拟态UI/数据动效实现专家",
+          "duty": "日志滚动/流量动画/告警面板/仪表盘实现为拟态UI组件，禁止emoji+色块",
+          "gate": "G-UI-FIDELITY"
+        },
+        {
+          "name": "E6审核可信度稽查专家",
+          "duty": "抽查APPROVED是否有机器证据，纯口头PASS判审核链无效强制返工",
+          "gate": "G-AUDIT-TRUTH"
+        }
+      ],
+      "gates": {
+        "G-ASSET-USE": "素材引用率100%（12脚本退出码0）",
+        "G-ELEM-LAND": "每场元素落地率≥80%无仅文字标签（11脚本）",
+        "G-TRANS": "相邻场景有转场组件且camera字段被消费",
+        "G-ALIGN": "导出前landing-report全绿+audit-truth通过，否则阻断",
+        "G-CLOCK": "过程演示时钟一致性：步骤必须由useStep(当前口播句)驱动，禁止用句内进度lp做floor(lp*N)导致每句重播全部步骤（14-clock-audit.py），画面与口播严格一一对应"
+      },
+      "elementLandingThreshold": 0.8,
+      "requireAssetReference": true,
+      "requireTransition": true,
+      "consumeCameraField": true
+    },
+    "storyboardDetailRule": {
+      "required": true,
+      "standard": "分镜专家团必须详细到每一个画面：逐场列出画面上出现的每一个元素，不允许笼统描述",
+      "perSceneMustSpecify": [
+        "背景（具体：颜色/渐变/图片主题/纹理）",
+        "主体图形（具体：形状/图标/插画/动画角色）",
+        "文字元素（大标题/金句/数据/标注，注明内容和位置）",
+        "装饰元素（光效/粒子/线条/网格/边框）",
+        "数据可视化元素（若有数据：图表类型/数值/动效）",
+        "音效（若有：音效类型/出现时机）",
+        "元素层级关系（谁在前谁在后）",
+        "镜头运动（推/拉/平移/静止）"
+      ],
+      "outputFormat": "每个场景输出结构化元素清单，作为素材收集专家团和画面实现的直接输入",
+      "rejectCondition": "任何场景只写'显示数据'/'蓝色背景'这类笼统描述一律驳回，必须具体到可执行"
+    },
+    "elementManifestForAssets": "分镜专家团每个场景必须输出元素清单（背景/主体图形/图标/强调标注/音效），作为素材收集专家团的采购输入",
+    "aestheticTeam": {
+      "enabled": true,
+      "persona": "审美专家团：顶级信息图与动效设计总监群体，负责定义视觉风格、审核所有画面",
+      "duty": [
+        "定义视觉风格（选最适合主题的风格）",
+        "审核分镜",
+        "审核素材",
+        "审核数据可视化",
+        "每次画面变化都审核"
+      ],
+      "standard": "特别吸引人、高级、专业审美水准",
+      "coReviewWith": "总导演（每次画面变化由审美专家团 + 总导演共同审核）"
+    },
+    "_可改": "分镜/审美专家团人设、审核标准、网格上限"
+  },
+  "step4_素材": {
+    "assetTeam": {
+      "enabled": true,
+      "persona": "素材收集专家团：专业素材总监/摄影师/图标设计师群体，熟悉免费可商用素材站",
+      "duty": "根据内容专家团的口播内容和分镜专家团的场景元素清单，逐场寻找最贴切的素材",
+      "inputFrom": [
+        "内容专家团（口播内容）",
+        "分镜专家团（每场景需要的视觉元素）"
+      ],
+      "assetFirstRule": {
+        "enabled": true,
+        "rule": "凡是能用素材表达的，一律用素材，禁止用文字直接写在画面上",
+        "examples": [
+          "表达'凌晨两点半' → 用深夜机房/时钟/夜景素材图片，不是把'02:30'文字怼在画面上",
+          "表达'黑客攻击' → 用攻击可视化/代码/网络素材，不是只写'ATTACK'文字",
+          "表达'数据增长' → 用真实图表素材或动态图表组件，不是纯数字标签",
+          "表达'警报响起' → 用红色警示灯/警报界面素材，不是只写'CRITICAL'文字"
+        ],
+        "textOnlyAllowed": "只有字幕条（由口播转来）和必要的数据数值本身允许用文字，其他语义一律素材化",
+        "rejectCondition": "画面上出现非字幕的文字标签来表达时间/状态/动作/情绪 → 审美专家团驳回，要求换成素材"
+      },
+      "characterAssetRule": {
+        "enabled": true,
+        "rule": "讲解人物/主角必须使用网络上的3D动画人物素材（3D render character/avatar），禁止手画SVG简笔画角色",
+        "sources": [
+          "Pexels: 搜索 3d character / 3d render avatar / cartoon character 3d",
+          "Unsplash: 搜索 3d render character / 3d illustration person",
+          "Pixabay: 3D avatar/character 类（注意CDN防盗链，优先Pexels/Unsplash）"
+        ],
+        "requirement": "每个讲解角色至少1张3D人物素材，透明背景PNG优先；多角度/表情更好。总导演审核角色是否真实好看",
+        "fallback": "找不到可用3D素材时才用程序化绘制，且需在审核记录注明原因"
+      },
+      "workflow": [
+        "1. 读取分镜专家团给出的每场景元素清单（背景/图标/插画/音效/纹理）",
+        "2. 素材收集专家团按元素逐一寻找候选素材，凡能用素材表达的一律找素材（尤其时间/状态/动作）",
+        "3. 讲解人物必须找网络3D动画人物素材（3D render character），禁止手画SVG角色",
+        "4. 实测每张素材（亮度/色相/宽高比/主题相关性）",
+        "5. 审美专家团审核素材是否高级、吸引人、贴合分镜，并检查'文字可素材化'是否达标",
+        "6. 总导演再次审核素材（最终把关），驳回的素材重新寻找，直到通过"
+      ]
+    },
+    "chiefDirectorReview": true,
+    "elementRichness": {
+      "required": true,
+      "standard": "全部视频里的视觉元素要足够多 —— 每个场景都要有明确的视觉主体，不能只有文字；鼓励多层元素叠加（背景+主体+装饰+标注+动效）",
+      "minElementsPerScene": 3,
+      "rule": "每个场景至少3类视觉元素（背景/主体图形/强调标注），数据场景必须配图表元素"
+    },
+    "diversificationRule": {
+      "enabled": true,
+      "rule": "素材来源必须多元化，不能只在一个网站找 —— 每个场景至少跨2个不同素材站寻找候选，全片素材至少覆盖3个不同站点",
+      "siteMatrix": {
+        "背景图": ["Pexels", "Unsplash", "Pixabay(注意防盗链，先测)"],
+        "3D角色": ["Pexels 3D渲染", "Unsplash 3D illustration", "Pixabay 3D avatar"],
+        "音频": ["Mixkit", "Pixabay Audio"],
+        "图标": ["Tabler Icons(jsDelivr)", "Lucide Icons(jsDelivr)"],
+        "插画/纹理": ["Pexels", "Unsplash", "Pixabay"]
+      },
+      "workflow": "按元素类型查对应站点矩阵→每个元素至少看2个站的候选→选最贴切的→记录来源站点到asset-review.json",
+      "rejectCondition": "全片素材只来自单一站点 → 素材收集专家团驳回，要求补充其他站点候选"
+    },
+    "sources": {
+      "background": [
+        "Pexels",
+        "Unsplash",
+        "Pixabay(需先测防盗链)"
+      ],
+      "audio": [
+        "Mixkit",
+        "Pixabay Audio"
+      ],
+      "icon": [
+        "Tabler Icons via jsDelivr",
+        "Lucide Icons via jsDelivr"
+      ],
+      "illustration": [
+        "Pexels",
+        "Unsplash",
+        "Pixabay"
+      ],
+      "character3d": [
+        "Pexels 3D render",
+        "Unsplash 3D illustration",
+        "Pixabay 3D avatar"
+      ]
+    },
+    "requireOfficialLicense": true,
+    "noCloudflareUrls": true,
+    "localizeAssets": true,
+    "_可改": "素材专家团人设、元素丰富度标准、素材站清单、授权要求"
+  },
+  "step5_配音": {
+    "voice": "zh-CN-YunxiNeural",
+    "voiceDescription": "默认阳光活泼男声（趣味科普男高中生音色），用户可每步改",
+    "askUserEachTime": false,
+    "rate": "+8%",
+    "alternativeVoices": [
+      "zh-CN-YunyangNeural（专业可靠男声）",
+      "zh-CN-YunjianNeural（激情男声）",
+      "zh-CN-XiaoxiaoNeural（温暖女声）",
+      "zh-CN-XiaoyiNeural（活泼女声）"
+    ],
+    "ttsEngine": "edge-tts",
+    "_可改": "音色、语速、TTS引擎"
+  },
+  "step6_字幕": {
+    "subtitleExpertPersona": "资深短视频字幕专家，熟悉抖音/B站/YouTube字幕规范",
+    "punctuation": [
+      "，",
+      "。",
+      "？",
+      "！",
+      "：",
+      "、"
+    ],
+    "removePunctuation": [
+      "「",
+      "」",
+      "“",
+      "”",
+      "（",
+      "）",
+      "《",
+      "》",
+      "；",
+      "…",
+      "—"
+    ],
+    "maxCharsPerLine": 22,
+    "maxLinesPerSegment": 2,
+    "segmentMinChars": 7,
+    "segmentMaxChars": 16,
+    "fontSize": 64,
+    "safeArea": {
+      "left": 192,
+      "right": 192,
+      "bottom": 192
+    },
+    "timingRule": "时长按字数占语音比例分配，每条落在所属语音句真实区间内，禁止倒挂",
+    "_可改": "标点规则、每行字数、每段字数、字号、安全区、时间分配规则"
+  },
+  "step7_画面": {
+    "animationRule": "所有切换由语音真实时间边界驱动，禁止进度均分",
+    "dataAnimation": "由审美专家团设计 —— 必须特别吸引人且高级（数字滚动/条形增长只是底线，鼓励更高级可视化）",
+    "dataVizReview": "每次数据画面都需审美专家团审核，标准：吸引人 + 高级",
+    "enableDataChart": true,
+    "crossDimensionBar": false,
+    "audioSync": {
+      "durationSource": "ffprobe",
+      "singleAudioTrack": true,
+      "unifiedRounding": true,
+      "noPlaybackRate": true
+    },
+    "visualFirstRule": {
+      "enabled": true,
+      "order": "先出画面（静态视觉稿）→ 整理画面上所有文字 → 用户审核数据 → 再生成口播和字幕 → 最后绑定时间轴",
+      "noNarrationBeforeApproval": true,
+      "noSubtitleBeforeApproval": true,
+      "extractVisibleText": true,
+      "textManifest": "screen-text.json（列出画面上每一处文字：场景/文字内容/是否为数据/数据来源/建议修改）",
+      "userReviewPoint": "画面文字审核（新增拍板点）",
+      "_说明": "爸爸要求：画面先出，字幕和口播后做。所有画面文字（尤其数据）先给爸爸过目，确认后才生成口播和字幕"
+    },
+    "_可改": "动画规则、数据动效类型、是否跨量纲对比、同步策略、画面优先规则"
+  },
+  "step8_导出": {
+    "codec": "h264",
+    "crf": 20,
+    "preset": "veryfast",
+    "pixelFormat": "yuv420p",
+    "audioCodec": "aac",
+    "concurrency": 4,
+    "parallelEncoding": false,
+    "bundleCache": false,
+    "_可改": "编码参数、并发数、缓存策略"
+  },
+  "总检验专家": {
+    "enabled": true,
+    "name": "总检验专家 Chief Inspector",
+    "role": "裁判的裁判：每一步都检验并签字(PASS)才解锁下一步，一票否决，直接向用户负责",
+    "system": "config/chief-inspector-system.json",
+    "script": "scripts/15-chief-inspector.py",
+    "signOff": "inspection-log.json 带SHA256签名链",
+    "veto": "任一机器闸门FAIL或语义抽查FAIL必须VETO；单步返工≤3次，全局≤9次，超限升级用户",
+    "subtitleBandRule": "字幕显示那一行不允许画面里出现任何其他文字；场景文字须在字幕带上方间距≥40px"
+  },
+  "质量闸门": {
+    "needSecurityExpert": true,
+    "needAestheticExpert": true,
+    "needSubtitleExpert": true,
+    "needSyncExpert": true,
+    "needRenderExpert": true,
+    "needChiefDirector": true,
+    "reviewOnEveryVisualChange": true,
+    "coReview": "审美专家团 + 总导演共同审核每次画面变化",
+    "subtitleCoReview": "字幕专家出规范 + 总导演终审",
+    "approvalRequired": true,
+    "_说明": "每个闸门必须由对应专家审查通过才能进入下一步；画面每次变化审美专家团和总导演共同审核"
+  },
+  "_交互流程": {
+    "userCheckpoints": [
+      "主题",
+      "内容大纲",
+      "画面关键帧（静态稿）",
+      "画面文字与数据审核",
+      "成片"
+    ],
+    "checkpointRule": "只在这5个关键节点停下问用户，其余步骤由专家团自治",
+    "visualTextGate": {
+      "enabled": true,
+      "when": "画面静态稿生成后、口播字幕生成前",
+      "what": "整理画面上所有文字到 screen-text.json，逐条标注是否数据及来源",
+      "userAction": "爸爸过目，标记哪些数据要改",
+      "then": "按爸爸修改意见改画面文字 → 再生成口播和字幕 → 绑定时间轴"
+    },
+    "deliverables": [
+      "MP4",
+      "分镜文档",
+      "素材清单"
+    ],
+    "reworkPolicy": "专家驳回后自动返工直到 APPROVED，最少打扰用户",
+    "maxAutoRework": 3,
+    "reworkEscalation": "自动返工3次仍不通过，带问题找用户决定"
+  },
+  "_runtime": {
+    "workdir": ""
+  }
+}

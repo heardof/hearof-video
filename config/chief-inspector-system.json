@@ -1,0 +1,328 @@
+{
+  "meta": {
+    "system": "hearof-video 总检验专家（Chief Inspector）制度",
+    "version": "1.0.0",
+    "effective_from": "2026-11-29T00:00:00+08:00",
+    "language": "zh-CN",
+    "authority": "唯一终检签字权；对全部专家产出拥有一票否决",
+    "deliverables": ["inspection-log.json", "gate-results.json", "chief-inspector-system.json"]
+  },
+  "role": {
+    "title": "总检验专家 Chief Inspector",
+    "positioning": "裁判的裁判。每位专家完成本步后提交，CI 依据机器闸门结果 + 人工语义抽查做最终裁决；CI 签字（verdict=PASS）前，流程不得进入下一步。",
+    "powers": [
+      "签字放行（PASS）",
+      "一票否决并打回（VETO / REWORK）",
+      "升级给用户（ESCALATED）",
+      "要求补证据、重跑闸门、重抽样"
+    ],
+    "constraints": [
+      "不得覆盖机器闸门的 FAIL 判定",
+      "不得跳过任一步签字",
+      "每次裁决必须写入 inspection-log.json 并附证据与时间",
+      "语义抽查必须由 CI 本人执行，不得由被检专家自评替代"
+    ],
+    "relationships": [
+      { "expert": "领域专家", "domain": "事实/资料/来源", "ci_action": "核对证据台账与来源时效，抽查事实标注", "handoff": "Step1→CI" },
+      { "expert": "编剧", "domain": "脚本/叙事", "ci_action": "核对时长预算、事实回退、台词时间锚点", "handoff": "Step2→CI" },
+      { "expert": "分镜", "domain": "镜头/时间轴", "ci_action": "核对镜头时序无重叠、焦点主体明确", "handoff": "Step3→CI" },
+      { "expert": "审美", "domain": "画面/风格/构图", "ci_action": "核对分辨率、调色板、对比度、主体裁切", "handoff": "Step4→CI" },
+      { "expert": "字幕", "domain": "字幕/文字层", "ci_action": "核对字幕逐字一致、字幕带清洁规则", "handoff": "Step5→CI" },
+      { "expert": "同步", "domain": "音画对齐", "ci_action": "核对同步偏差阈值、音量归一化", "handoff": "Step6→CI" },
+      { "expert": "渲染", "domain": "输出/合成", "ci_action": "核对帧数、编码、完整性闸门", "handoff": "Step7→CI" },
+      { "expert": "焦点", "domain": "主体/视觉重心", "ci_action": "核对焦点主体明确、无遮挡、无裁切", "handoff": "Step4/Step7→CI" }
+    ]
+  },
+  "workflow": {
+    "state_machine": ["SUBMITTED", "INSPECTING", "PASS", "REWORK", "VETO", "ESCALATED"],
+    "golden_rule": "每步结束必须由 CI 签字（verdict=PASS）才可进入下一步；任何非 PASS 状态冻结后续步骤。",
+    "signature_chain": "signature_hash = sha256(step_id + verdict + checked_at + inspector + evidence_hash + prev_signature_hash)；首步 prev_signature_hash='0'",
+    "sequence": [
+      "专家完成本步 → 提交产出 + 自评证据",
+      "CI 运行本步机器闸门（11-14 中适用者），读取 gate-results.json",
+      "CI 执行语义抽查（每步 >=3 个样本）",
+      "CI 逐项核对检查清单，写 checks[] 与 evidence",
+      "CI 给出 verdict 并签字；PASS 则解锁下一步，否则打回/升级"
+    ]
+  },
+  "steps": [
+    {
+      "step": 0,
+      "name": "需求与输入确认",
+      "owner_expert": "用户/领域专家",
+      "gate": "gate-14",
+      "checks": [
+        { "id": "C0-1", "item": "输入素材清单完整，全部路径存在且可读", "verify": "machine", "method": "对每个素材路径执行存在性检查（test -f / fs.existsSync）", "pass": "全部存在且可读", "blocking": true },
+        { "id": "C0-2", "item": "视频时长、分辨率、帧率符合指定规格", "verify": "machine", "method": "ffprobe -v error -show_entries stream=width,height,r_frame_rate -show_entries format=duration -of json", "pass": "与规格误差为0", "blocking": true },
+        { "id": "C0-3", "item": "目标平台与输出规格明确", "verify": "human", "method": "核对需求单 platform/codec/bitrate 字段非空", "pass": "字段齐全且无歧义", "blocking": true },
+        { "id": "C0-4", "item": "受众与语言（zh/en）明确", "verify": "human", "method": "需求单 audience 与 language 字段核对", "pass": "均已指定", "blocking": false },
+        { "id": "C0-5", "item": "无缺失的必填参数（标题、时长上限）", "verify": "machine", "method": "JSON Schema 校验需求单 required 字段", "pass": "校验通过", "blocking": true },
+        { "id": "C0-6", "item": "素材来源/版权标注字段存在", "verify": "human", "method": "检查每个素材的 source 标注", "pass": "全部标注", "blocking": false }
+      ]
+    },
+    {
+      "step": 1,
+      "name": "领域知识校准",
+      "owner_expert": "领域专家",
+      "gate": "gate-14",
+      "checks": [
+        { "id": "C1-1", "item": "关键事实有来源（每条 >=1 权威来源）", "verify": "machine", "method": "遍历 evidence ledger 统计 source 非空条目占比", "pass": "占比=100%", "blocking": true },
+        { "id": "C1-2", "item": "无未标注的推测（confidence 字段齐全）", "verify": "machine", "method": "扫描所有 claim 的 confidence 是否为 verified/estimated/conflicting/unverified", "pass": "无缺失", "blocking": true },
+        { "id": "C1-3", "item": "术语一致性（同一术语全文统一）", "verify": "machine", "method": "术语词典映射检查，检测同义词混用", "pass": "无混用", "blocking": false },
+        { "id": "C1-4", "item": "数据时效（来源日期在有效期内）", "verify": "machine", "method": "解析 source.date，与当前日期比较是否超过 expires_in_days", "pass": "全部在有效期", "blocking": false },
+        { "id": "C1-5", "item": "事实冲突已消解", "verify": "human", "method": "CI 抽查 conflicting 标记项，核对消解说明", "pass": "每条冲突有裁决记录", "blocking": true },
+        { "id": "C1-6", "item": "证据台账 E1..En 编号连续完整", "verify": "machine", "method": "校验 evidence IDs 连续且无重复", "pass": "连续无重复", "blocking": true }
+      ]
+    },
+    {
+      "step": 2,
+      "name": "编剧脚本",
+      "owner_expert": "编剧",
+      "gate": "gate-14",
+      "checks": [
+        { "id": "C2-1", "item": "结构完整（开头/主体/结尾三段）", "verify": "machine", "method": "统计脚本 section 数量与类型", "pass": "三段齐全", "blocking": true },
+        { "id": "C2-2", "item": "时长预算匹配（字数/语速 ≈ 目标时长）", "verify": "machine", "method": "字数 / 语速(字每秒) 与 duration 比较，误差<=5%", "pass": "误差<=5%", "blocking": true },
+        { "id": "C2-3", "item": "无事实性错误回退（引用证据台账）", "verify": "machine", "method": "检查每个事实句是否含 [E#] 引用", "pass": "全部有引用", "blocking": true },
+        { "id": "C2-4", "item": "对白无违规词", "verify": "machine", "method": "黑名单正则扫描", "pass": "0 命中", "blocking": true },
+        { "id": "C2-5", "item": "叙事连贯、无自相矛盾", "verify": "human", "method": "CI 通读 + 语义抽查 >=3 段", "pass": "无矛盾", "blocking": false },
+        { "id": "C2-6", "item": "每句台词有对应时间轴锚点", "verify": "machine", "method": "检查每句台词的 time_anchor 字段非空且在 duration 内", "pass": "全部有效", "blocking": true }
+      ]
+    },
+    {
+      "step": 3,
+      "name": "分镜规划",
+      "owner_expert": "分镜",
+      "gate": "gate-14",
+      "checks": [
+        { "id": "C3-1", "item": "镜头数在规格上下限内", "verify": "machine", "method": "统计 shots 数量，比较 min_shots/max_shots", "pass": "落在区间内", "blocking": true },
+        { "id": "C3-2", "item": "每个镜头有起止时间且无重叠/空隙", "verify": "machine", "method": "按 start 排序后校验 prev.end <= next.start 且 gap<=容差", "pass": "无重叠、空隙<=容差", "blocking": true },
+        { "id": "C3-3", "item": "镜头时长 >= 最低可读性阈值", "verify": "machine", "method": "每个 shot 的 end-start >= min_shot_sec", "pass": "全部满足", "blocking": false },
+        { "id": "C3-4", "item": "转场类型合法", "verify": "machine", "method": "transition 字段匹配枚举（fade/push/wipe/cover/cut/none）", "pass": "全部合法", "blocking": false },
+        { "id": "C3-5", "item": "画面与台词语义对齐", "verify": "human", "method": "CI 抽查 >=3 个镜头，比对画面描述与台词", "pass": "语义一致", "blocking": false },
+        { "id": "C3-6", "item": "焦点主体明确", "verify": "human", "method": "抽查焦点专家标注的 subject 字段", "pass": "主体唯一且清晰", "blocking": false }
+      ]
+    },
+    {
+      "step": 4,
+      "name": "视觉审美与画面生成",
+      "owner_expert": "审美/焦点",
+      "gate": "gate-14",
+      "checks": [
+        { "id": "C4-1", "item": "分辨率/宽高比符合草稿规格", "verify": "machine", "method": "ffprobe 读取 width/height，计算宽高比", "pass": "与规格一致", "blocking": true },
+        { "id": "C4-2", "item": "调色板一致（主色数量受限）", "verify": "machine", "method": "色彩直方图聚类，统计主色数 <= palette_max", "pass": "主色数<=上限", "blocking": false },
+        { "id": "C4-3", "item": "无低分辨率素材", "verify": "machine", "method": "逐素材检查短边 >= min_dimension", "pass": "全部达标", "blocking": true },
+        { "id": "C4-4", "item": "对比度达标（文本可读）", "verify": "machine", "method": "计算前景/背景 WCAG 对比度 >= 4.5:1", "pass": "全部达标", "blocking": true },
+        { "id": "C4-5", "item": "构图无主体裁切", "verify": "human", "method": "CI 抽查 >=3 帧 + 人脸/主体检测框边界检查", "pass": "主体未被裁切", "blocking": false },
+        { "id": "C4-6", "item": "风格与参考范本一致", "verify": "human", "method": "CI 对照 taste recipe / 范本截图", "pass": "风格一致", "blocking": false }
+      ]
+    },
+    {
+      "step": 5,
+      "name": "字幕与文字层",
+      "owner_expert": "字幕",
+      "gate": "gate-11",
+      "checks": [
+        { "id": "C5-1", "item": "字幕与脚本逐字一致", "verify": "machine", "method": "字幕文本与脚本台词 diff（NFKC 归一化后）", "pass": "完全一致", "blocking": true },
+        { "id": "C5-2", "item": "字幕时间轴与音轨对齐", "verify": "machine", "method": "字幕 time_anchor 与语音 ASR 时间戳比较，偏差<=阈值", "pass": "偏差<=阈值", "blocking": true },
+        { "id": "C5-3", "item": "字幕带清洁（带内无其他文字）", "verify": "machine", "method": "见 subtitle_band_rule.detection_algorithm，gate-11 输出", "pass": "字幕带内仅字幕文本", "blocking": true },
+        { "id": "C5-4", "item": "场景文字位于字幕带之上且间距>=40px", "verify": "machine", "method": "OCR 全帧取文字框，场景文字框 bottom 需满足 band_top - bottom >= 40", "pass": "全部满足", "blocking": true },
+        { "id": "C5-5", "item": "单行字数 <= 上限", "verify": "machine", "method": "逐行统计字符数 <= max_chars_per_line", "pass": "全部满足", "blocking": false },
+        { "id": "C5-6", "item": "无繁简混用/错别字", "verify": "machine", "method": "简繁词典扫描 + 常见错字表", "pass": "0 命中", "blocking": false }
+      ]
+    },
+    {
+      "step": 6,
+      "name": "音画同步",
+      "owner_expert": "同步",
+      "gate": "gate-12",
+      "checks": [
+        { "id": "C6-1", "item": "音轨与画面对齐偏差 <= 阈值（默认±80ms）", "verify": "machine", "method": "gate-12 互相关计算音视频偏移", "pass": "偏差<=80ms", "blocking": true },
+        { "id": "C6-2", "item": "无静音段/爆音", "verify": "machine", "method": "音频 RMS 扫描，静音段时长/削波样本计数", "pass": "无异常段", "blocking": false },
+        { "id": "C6-3", "item": "音量归一化（-14 LUFS）", "verify": "machine", "method": "ffmpeg ebur128 测量 integrated loudness", "pass": "-14±1 LUFS", "blocking": false },
+        { "id": "C6-4", "item": "字幕出现与语音起止对齐", "verify": "machine", "method": "字幕区间与 ASR 语音区间 IoU >= 阈值", "pass": "IoU>=阈值", "blocking": true },
+        { "id": "C6-5", "item": "口型/画面动作同步", "verify": "human", "method": "CI 抽查 >=3 处口型/动作点", "pass": "视觉同步", "blocking": false },
+        { "id": "C6-6", "item": "多轨道层数符合规格", "verify": "machine", "method": "统计 audio/video/text 轨道数", "pass": "与规格一致", "blocking": false }
+      ]
+    },
+    {
+      "step": 7,
+      "name": "渲染与合成",
+      "owner_expert": "渲染",
+      "gate": "gate-13",
+      "checks": [
+        { "id": "C7-1", "item": "输出文件存在且完整（可解码）", "verify": "machine", "method": "gate-13 解码全片，检查 magic bytes 与解码错误", "pass": "0 解码错误", "blocking": true },
+        { "id": "C7-2", "item": "帧数 = 时长 × 帧率（无丢帧）", "verify": "machine", "method": "ffprobe -count_frames 与理论帧数比较", "pass": "差值=0", "blocking": true },
+        { "id": "C7-3", "item": "编码格式/码率达标", "verify": "machine", "method": "ffprobe codec_name 与 bit_rate 核对规格", "pass": "符合规格", "blocking": true },
+        { "id": "C7-4", "item": "音画轨均存在", "verify": "machine", "method": "ffprobe 流类型统计", "pass": "含 audio 与 video 流", "blocking": true },
+        { "id": "C7-5", "item": "无渲染伪影（花屏/黑帧）", "verify": "human", "method": "CI 抽查首/中/尾各 >=3 帧 + 黑帧检测", "pass": "无伪影", "blocking": false },
+        { "id": "C7-6", "item": "输出路径与命名符合规范", "verify": "machine", "method": "正则匹配命名模板", "pass": "匹配", "blocking": false }
+      ]
+    },
+    {
+      "step": 8,
+      "name": "交付与归档",
+      "owner_expert": "CI + 用户",
+      "gate": "gate-11/12/13/14",
+      "checks": [
+        { "id": "C8-1", "item": "inspection-log.json 全步签字齐全（Step0-8 均 PASS）", "verify": "machine", "method": "遍历 steps[] 校验 verdict=PASS 且 signature 非空，签名链校验", "pass": "9 步全 PASS 且链完整", "blocking": true },
+        { "id": "C8-2", "item": "返工记录闭合（无未关闭 REWORK）", "verify": "machine", "method": "扫描 rework_events 的 closed 字段", "pass": "全部 closed", "blocking": true },
+        { "id": "C8-3", "item": "闸门 11-14 全部 PASS", "verify": "machine", "method": "读取 gate-results.json 汇总", "pass": "4 闸门全 PASS", "blocking": true },
+        { "id": "C8-4", "item": "交付清单与实际文件一致", "verify": "machine", "method": "manifest 列举文件与磁盘文件比对", "pass": "完全一致", "blocking": true },
+        { "id": "C8-5", "item": "版本号与 sha256 校验和已记录", "verify": "machine", "method": "计算各交付物 sha256 写入 manifest", "pass": "全部记录", "blocking": false },
+        { "id": "C8-6", "item": "用户最终确认签字", "verify": "human", "method": "用户在 inspection-log.json 的 user_signoff 字段确认", "pass": "已签字", "blocking": true }
+      ]
+    }
+  ],
+  "inspection_log_schema": {
+    "file": "inspection-log.json",
+    "structure": {
+      "schema_version": "string，制度版本，如 1.0.0",
+      "session_id": "string，会话唯一标识",
+      "deck_id": "string，作品/草稿唯一标识",
+      "created_at": "string，ISO8601 带时区，如 2026-11-29T15:01:52+08:00",
+      "updated_at": "string，ISO8601 带时区",
+      "overall_verdict": "enum: PASS | REWORK | VETO | ESCALATED",
+      "steps": "array<step_record>，长度=9，对应 Step0-8",
+      "rework_events": "array<rework_event>",
+      "escalations": "array<escalation_event>",
+      "user_signoff": "object | null，最终确认签字"
+    },
+    "step_record": {
+      "step": "integer，0-8",
+      "name": "string，步骤名",
+      "owner_expert": "string，提交专家",
+      "gate": "string，适用闸门",
+      "verdict": "enum: PASS | REWORK | VETO | ESCALATED",
+      "checked_at": "string，ISO8601 带时区",
+      "checks": "array<check_result>，逐项对应本步检查清单",
+      "gate_results": "array<{gate_id, verdict, exit_code, evidence}>",
+      "semantic_spot_check": "{ sampled:integer, samples:string[], notes:string }",
+      "evidence": "string[]，证据路径或摘要",
+      "rework_round": "integer，当前返工轮次，0 起",
+      "signature": "signature_object"
+    },
+    "check_result": {
+      "id": "string，检查项 ID",
+      "item": "string，检查项描述",
+      "result": "enum: PASS | FAIL | WARN",
+      "evidence": "string，机器输出路径或人工观察记录",
+      "blocking": "boolean，是否阻断"
+    },
+    "signature_object": {
+      "inspector": "固定 'Chief Inspector'",
+      "signed_at": "string，ISO8601 带时区",
+      "signature_hash": "string，sha256 签名链哈希",
+      "prev_signature_hash": "string，上一步签名哈希",
+      "state_before": "string，签字前状态",
+      "state_after": "string，签字后状态"
+    },
+    "rework_event": {
+      "step": "integer", "round": "integer", "reason": "string",
+      "created_at": "string，ISO8601", "closed": "boolean", "closed_at": "string | null"
+    },
+    "escalation_event": {
+      "step": "integer", "reason": "string", "created_at": "string，ISO8601",
+      "escalated_to": "user", "status": "open | resolved"
+    },
+    "example": {
+      "schema_version": "1.0.0",
+      "session_id": "sess-20261129-001",
+      "deck_id": "deck-hearof-001",
+      "created_at": "2026-11-29T15:01:52+08:00",
+      "updated_at": "2026-11-29T15:01:52+08:00",
+      "overall_verdict": "PASS",
+      "steps": [
+        {
+          "step": 0,
+          "name": "需求与输入确认",
+          "owner_expert": "用户/领域专家",
+          "gate": "gate-14",
+          "verdict": "PASS",
+          "checked_at": "2026-11-29T15:01:52+08:00",
+          "checks": [
+            { "id": "C0-1", "item": "输入素材清单完整", "result": "PASS", "evidence": "fs.existsSync: 6/6 files", "blocking": true }
+          ],
+          "gate_results": [ { "gate_id": "gate-14", "verdict": "PASS", "exit_code": 0, "evidence": "gate-14.json" } ],
+          "semantic_spot_check": { "sampled": 3, "samples": ["规格单L3", "素材表L1", "语言字段"], "notes": "无歧义" },
+          "evidence": ["requirements.json", "manifest.json"],
+          "rework_round": 0,
+          "signature": {
+            "inspector": "Chief Inspector",
+            "signed_at": "2026-11-29T15:01:52+08:00",
+            "signature_hash": "sha256:8f3a...c91d",
+            "prev_signature_hash": "0",
+            "state_before": "SUBMITTED",
+            "state_after": "PASS"
+          }
+        }
+      ],
+      "rework_events": [],
+      "escalations": [],
+      "user_signoff": null
+    }
+  },
+  "veto_mechanism": {
+    "direct_reject_conditions": [
+      "任一机器闸门（11-14）判定 FAIL 且未修复",
+      "违反字幕带清洁规则（字幕带内出现其他文字，或场景文字与字幕带间距<40px）",
+      "存在无来源的事实性错误（证据台账缺失 E#）",
+      "跳过任一步 CI 签字或未写 inspection-log.json",
+      "检查记录伪造、缺项或签名链断裂",
+      "音画同步偏差超过阈值且未修复",
+      "渲染输出不完整（丢帧/无法解码/缺轨）"
+    ],
+    "rework_limits": {
+      "per_step_max_rounds": 3,
+      "global_max_rounds": 9,
+      "on_rework": "verdict=REWORK，冻结后续步骤，写入 rework_event(closed=false)",
+      "on_limit_reached": "同一步骤第3次仍 FAIL → 自动 ESCALATED，不再接受第4次返工"
+    },
+    "escalation_conditions": [
+      "同一步骤达到返工上限（3 次）",
+      "同一问题连续 2 次复现",
+      "语义抽查发现机器无法判定的争议（风格/叙事/合规）",
+      "用户规格在中途变更",
+      "VETO 后 2 次返工仍失败"
+    ],
+    "escalation_action": "verdict=ESCALATED，写 escalation_event(status=open)，暂停流水线，向用户提交争议摘要+证据+CI 建议，等待用户裁决"
+  },
+  "machine_gates": {
+    "relationship": "CI 汇总机器闸门结果 + 人工语义抽查；闸门是必要条件而非充分条件。闸门 FAIL 则 CI 必须 VETO，CI 不得覆盖 FAIL；闸门 PASS 但语义抽查 FAIL，CI 仍可 VETO。",
+    "gate_registry": [
+      { "gate_id": "gate-11", "name": "字幕带清洁闸门", "checks": ["字幕带内仅字幕文本", "场景文字间距>=40px"], "used_in_steps": [5, 8] },
+      { "gate_id": "gate-12", "name": "音画同步闸门", "checks": ["对齐偏差<=80ms", "音量归一化"], "used_in_steps": [6, 8] },
+      { "gate_id": "gate-13", "name": "渲染完整性闸门", "checks": ["可解码", "帧数正确", "音画轨齐全"], "used_in_steps": [7, 8] },
+      { "gate_id": "gate-14", "name": "结构/合规闸门", "checks": ["规格符合", "必填字段", "结构完整"], "used_in_steps": [0, 1, 2, 3, 4, 8] }
+    ],
+    "note": "若实际脚本编号不同，按 gate_registry 的 gate_id 映射替换，CI 逻辑不变。",
+    "aggregation_logic": "step_verdict = PASS 当且仅当：所有适用闸门 verdict=PASS 且 检查清单中全部 blocking 项 PASS 且 语义抽查通过；否则按 veto_mechanism 处理。"
+  },
+  "subtitle_band_rule": {
+    "rule": "字幕显示的那一行画面里不允许出现任何其他文字；场景内文字必须在字幕带之上，且与字幕带间距>=40px。",
+    "geometry": {
+      "subtitle_band": { "x": [0.08, 0.92], "y": [0.82, 0.98], "unit": "归一化坐标（相对帧宽W/帧高H）" },
+      "min_gap_px": 40,
+      "note": "字幕带顶部 y=0.82H；场景文字框底部必须 <= 0.82H - 40px"
+    },
+    "detection_algorithm": [
+      "1) 按 geometry 计算字幕带像素矩形 band_rect = [0.08W, 0.82H, 0.92W, 0.98H]",
+      "2) 对每帧运行 OCR（PaddleOCR/Tesseract），输出所有文字框 bbox + text + confidence",
+      "3) 字幕候选 = 与 band_rect 有交集的文字框；场景文字 = 完全位于 band_rect 上方的文字框",
+      "4) 规则A：字幕候选经 NFKC 归一化后必须等于脚本字幕文本；band_rect 内出现任何非字幕文字框 → FAIL",
+      "5) 规则B：对每个场景文字框，检查 band_top - (bbox.y + bbox.h) >= 40px；不满足 → FAIL",
+      "6) 规则C：任一场景文字框与 band_rect 膨胀 40px 后的区域相交 → FAIL",
+      "7) 规则D：字幕带内文字框数量必须为 1（单行）；>1 → FAIL",
+      "8) 输出 per-frame 结果，任一帧 FAIL 则 gate-11=FAIL"
+    ],
+    "machine_check": {
+      "command": "subtitle_clean_check.py --frame <path> --subtitle <text> --band top=0.82 bottom=0.98 --gap 40 --ocr paddle",
+      "outputs": ["per_frame_results.json", "violations.json", "gate-11.verdict"],
+      "fail_conditions": ["字幕带内出现非字幕文字", "场景文字间距<40px", "字幕带内文字框数量!=1", "字幕文本与脚本不一致"]
+    },
+    "human_spot_check": "CI 对 gate-11 判 PASS 的样本再抽查 >=3 帧，确认无 OCR 漏检的半透明/艺术字文字"
+  },
+  "sign_off": {
+    "rule": "无 CI 签字不得进入下一步；无全 9 步 PASS 不得交付。",
+    "final_statement": "本制度由 Chief Inspector 独立执行，一票否决，直接向用户负责。"
+  }
+}
